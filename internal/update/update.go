@@ -289,7 +289,7 @@ func latestFromAPI(ctx context.Context, opts Options) (*release, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("query releases: %s", resp.Status)
+		return nil, newHTTPStatusError(fmt.Sprintf("query releases: %s", resp.Status), resp.StatusCode)
 	}
 	body := io.LimitReader(resp.Body, 8<<20)
 	if !opts.Prerelease {
@@ -332,7 +332,9 @@ func latestFromRedirect(ctx context.Context, opts Options) (*release, error) {
 	final := resp.Request.URL.Path
 	i := strings.LastIndex(final, marker)
 	if i < 0 {
-		return nil, fmt.Errorf("%s did not redirect to a release tag (status %s)", target, resp.Status)
+		return nil, newHTTPStatusError(
+			fmt.Sprintf("%s did not redirect to a release tag (status %s)", target, resp.Status),
+			resp.StatusCode)
 	}
 	tag, err := url.PathUnescape(final[i+len(marker):])
 	if err != nil || tag == "" || strings.Contains(tag, "/") {

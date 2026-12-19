@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/status.dart';
 import '../../core/providers.dart';
-import '../../core/theme/lumen.dart';
 import '../../core/widgets/lumen.dart';
 import 'settings_draft.dart';
 import 'settings_tab.dart';
@@ -38,7 +37,6 @@ class _UpdateState extends SettingsTabState<UpdateSettingsPage> {
   @override
   List<Widget> buildFields(BuildContext context, SettingsDraft draft) {
     final i18n = ref.watch(i18nProvider);
-    final p = LumenPalette.of(context);
     final status = ref.watch(statusProvider);
     final rawUpdate = status?.raw['update'];
     final update =
@@ -55,6 +53,8 @@ class _UpdateState extends SettingsTabState<UpdateSettingsPage> {
         );
 
     return [
+      if (updateError != null && updateError.isNotEmpty)
+        SettingsNotice(text: updateError, error: true),
       SettingsSection(
         title: i18n.t('settings.update'),
         children: [
@@ -133,8 +133,6 @@ class _UpdateState extends SettingsTabState<UpdateSettingsPage> {
             ),
           if (update['reason'] != null && '${update['reason']}'.isNotEmpty)
             info(i18n.t('settings.updateReason'), '${update['reason']}'),
-          if (updateError != null && updateError.isNotEmpty)
-            info(i18n.t('status.error'), updateError, color: p.danger),
           SettingsActions(
             children: [
               LumenButton(

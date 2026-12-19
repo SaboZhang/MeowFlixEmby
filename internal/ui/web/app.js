@@ -371,7 +371,7 @@ function renderUpdate(s) {
     info.textContent = t("正在下载并安装更新…");
   } else if (s.update_error) {
     info.className = "err";
-    info.textContent = t("检查/安装更新失败：") + s.update_error;
+    info.textContent = s.update_error;
   } else if (!u) {
     info.textContent = t("尚未检查。");
   } else if (u.available) {

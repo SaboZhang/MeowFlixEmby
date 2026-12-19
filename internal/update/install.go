@@ -61,7 +61,7 @@ func Install(ctx context.Context, opts Options, res *Result) error {
 	// when a signing key is embedded, its signature must match.
 	if TrustedPublicKeyHex != "" {
 		if res.signatureURL == "" {
-			return fmt.Errorf("update: release %s has no %s", res.Latest, SignatureAsset)
+			return fmt.Errorf("update: release %s has no %s: %w", res.Latest, SignatureAsset, ErrSignature)
 		}
 		if err := verifySignature(ctx, opts, res.signatureURL, rawSums); err != nil {
 			return err
@@ -78,7 +78,7 @@ func Install(ctx context.Context, opts Options, res *Result) error {
 		return err
 	}
 	if !strings.EqualFold(got, want) {
-		return fmt.Errorf("update: checksum mismatch for %s (got %s, want %s)", res.AssetName, got, want)
+		return fmt.Errorf("update: %w for %s (got %s, want %s)", ErrChecksum, res.AssetName, got, want)
 	}
 
 	binName := "meowflix"
@@ -182,10 +182,10 @@ func verifySignature(ctx context.Context, opts Options, u string, data []byte) e
 		sig, err = hex.DecodeString(strings.TrimSpace(string(text)))
 	}
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return fmt.Errorf("update: %s is not a valid ed25519 signature", SignatureAsset)
+		return fmt.Errorf("update: %s is not a valid ed25519 signature: %w", SignatureAsset, ErrSignature)
 	}
 	if !ed25519.Verify(ed25519.PublicKey(key), data, sig) {
-		return fmt.Errorf("update: signature of %s does not match", ChecksumsAsset)
+		return fmt.Errorf("update: signature of %s does not match: %w", ChecksumsAsset, ErrSignature)
 	}
 	return nil
 }
@@ -202,7 +202,7 @@ func get(ctx context.Context, client *http.Client, u string) (io.ReadCloser, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("update: download %s: %s", u, resp.Status)
+		return nil, newHTTPStatusError(fmt.Sprintf("update: download %s: %s", u, resp.Status), resp.StatusCode)
 	}
 	return resp.Body, nil
 }

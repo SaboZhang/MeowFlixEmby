@@ -203,7 +203,7 @@ type Daemon struct {
 		pendingRestart bool
 		notes          map[string]i18n.Msg
 		update         *update.Result
-		updateErr      string
+		updateErr      i18n.Msg
 		updating       bool
 		ui             *ui.Server // mirror of uiSrv for other goroutines
 		logFile        string
@@ -1646,7 +1646,7 @@ func (d *Daemon) Status(lang string) ui.Status {
 		LocalItems:     localItems,
 		NowPlaying:     nowPlaying(a),
 		Update:         d.st.update,
-		UpdateError:    d.st.updateErr,
+		UpdateError:    d.st.updateErr.In(lang),
 		Updating:       d.st.updating,
 	}
 }

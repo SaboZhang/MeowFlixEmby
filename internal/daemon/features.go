@@ -316,17 +316,21 @@ func (d *Daemon) updateOptions() update.Options {
 // CheckUpdate implements ui.Backend.
 func (d *Daemon) CheckUpdate(ctx context.Context) (*update.Result, error) {
 	res, err := update.Check(ctx, d.updateOptions())
+	var failure i18n.Msg
+	if err != nil {
+		failure = updateFailureMessage(i18n.KeyUpdateCheckFailed, err)
+	}
 	d.setStatus(func() {
 		if err != nil {
-			d.st.updateErr = err.Error()
+			d.st.updateErr = failure
 			return
 		}
-		d.st.update, d.st.updateErr = res, ""
+		d.st.update, d.st.updateErr = res, i18n.Msg{}
 	})
 	d.refreshTray()
 	if err != nil {
 		d.log.Warn("update check failed", slog.String("err", err.Error()))
-		return nil, err
+		return nil, msgError(failure)
 	}
 	if res.Available {
 		d.log.Info("update available", slog.String("current", res.Current), slog.String("latest", res.Latest),
@@ -341,7 +345,7 @@ func (d *Daemon) CheckUpdate(ctx context.Context) (*update.Result, error) {
 // next idle poll (immediately unless something is playing).
 func (d *Daemon) InstallUpdate(ctx context.Context) error {
 	if !d.installMu.TryLock() {
-		return errors.New("an update is already being installed")
+		return i18n.Errorf(i18n.KeyUpdateErrBusy)
 	}
 	defer d.installMu.Unlock()
 
@@ -359,19 +363,23 @@ func (d *Daemon) InstallUpdate(ctx context.Context) error {
 
 	d.log.Info("installing update", slog.String("version", latest(res)))
 	err := update.Install(ctx, d.updateOptions(), res)
+	var failure i18n.Msg
+	if err != nil {
+		failure = updateFailureMessage(i18n.KeyUpdateInstallFailed, err)
+	}
 	d.setStatus(func() {
 		d.st.updating = false
 		if err != nil {
-			d.st.updateErr = err.Error()
+			d.st.updateErr = failure
 		} else {
-			d.st.updateErr = ""
+			d.st.updateErr = i18n.Msg{}
 			d.st.pendingRestart = true
 		}
 	})
 	d.refreshTray()
 	if err != nil {
 		d.log.Error("update failed", slog.String("err", err.Error()))
-		return err
+		return msgError(failure)
 	}
 	d.log.Info("update installed; restarting when idle", slog.String("version", res.Latest))
 	return nil
