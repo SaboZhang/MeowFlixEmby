@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Windows 可执行文件图标
+
+#### Added
+- Windows 版 `meowflix.exe` 嵌入 MeowFlix 应用图标（windows/amd64 与 windows/arm64），资源管理器、任务管理器与快捷方式不再显示系统默认图标。
+
 ### 播放结束判定与导航设置修复
 
 #### Fixed

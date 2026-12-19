@@ -40,6 +40,11 @@ scripts/build-shared.sh      # FFI 共享库 + 头文件
 
 版本号格式 `v<major>.<minor>.<patch>.<YYYYMMDD>`，用 `-ldflags -X main.version=... -X main.commit=... -X main.buildDate=...` 注入；推 `v*` tag 会触发 `.github/workflows/release.yml` 生成各平台二进制、安装包、FFI 库与 `SHA256SUMS.txt`。
 
+## Windows 可执行文件图标
+
+- `cmd/meowflix/rsrc_windows_amd64.syso` 与 `rsrc_windows_arm64.syso` 为 Go Windows 可执行文件嵌入资源图标（由 `app/windows/runner/resources/app_icon.ico` 生成），`go build` 会按目标架构自动链接，`scripts/build.sh`、`scripts/dev.sh` 与 release 工作流无需额外参数。
+- 更换应用图标后重新生成：`go run github.com/akavel/rsrc@v0.10.2 -ico app/windows/runner/resources/app_icon.ico -arch <amd64|arm64> -o cmd/meowflix/rsrc_windows_<arch>.syso`。
+
 ## 运行方式
 
 - 前台：`meowflix -config meowflix.yaml`（Ctrl+C 退出）。
