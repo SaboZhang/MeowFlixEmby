@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,6 +48,9 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
   Future<void> _startOpenList(I18n i18n) async {
     if (_openListBusy) return;
     setState(() => _openListBusy = true);
+    final poll = Timer.periodic(const Duration(milliseconds: 600), (_) {
+      _refreshOpenList();
+    });
     try {
       final json = await ref
           .read(apiClientProvider)
@@ -64,6 +68,8 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
     } on Object catch (error) {
       if (mounted) setState(() => _openListBusy = false);
       _say('${i18n.t('settings.openlistStartFailed')}: $error');
+    } finally {
+      poll.cancel();
     }
   }
 
@@ -332,9 +338,11 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
                 ),
                 SettingsRow(
                   label: i18n.t('settings.openlistManaged'),
-                  helper: _openList?['running'] == true
-                      ? '${i18n.t('settings.openlistRunning')} · ${_openList?['url'] ?? ''}'
-                      : i18n.t('settings.openlistManagedHint'),
+                  helper: _openList?['downloading'] == true
+                      ? '${i18n.t('settings.openlistDownloading')} ${_openList?['percent'] ?? 0}%'
+                      : _openList?['running'] == true
+                          ? '${i18n.t('settings.openlistRunning')} · ${_openList?['url'] ?? ''}'
+                          : i18n.t('settings.openlistManagedHint'),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

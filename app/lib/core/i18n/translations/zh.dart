@@ -816,7 +816,7 @@ const Map<String, String> zhMessages = {
   'settings.sourceUse': '使用',
   'settings.sourceUpnpUnsupported': 'UPnP',
   'settings.openlistManaged': '托管 OpenList',
-  'settings.openlistManagedHint': '一键下载并启动内置 OpenList，自动接入为媒体来源',
+  'settings.openlistManagedHint': '一键下载并启动内置 OpenList，自动接入为媒体来源；下载慢可在 设置→更新 配置镜像',
   'settings.openlistRunning': '运行中',
   'settings.openlistInstall': '安装并启动',
   'settings.openlistStart': '启动',
@@ -864,4 +864,5 @@ const Map<String, String> zhMessages = {
   'settings.startupCreate': '创建',
   'settings.startupRemove': '删除',
   'common.confirm': '确定',
+  'settings.openlistDownloading': '正在下载 OpenList（多线程/镜像加速）',
 };

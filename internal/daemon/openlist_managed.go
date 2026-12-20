@@ -96,12 +96,15 @@ func (d *Daemon) ManagedOpenListStatus() ui.ManagedOpenListStatus {
 			}
 		}
 	}
+	pct := int(openListDownloadPercent.Load())
 	return ui.ManagedOpenListStatus{
-		Installed: err == nil,
-		Running:   d.managedOpenListRunning(),
-		URL:       fmt.Sprintf("http://127.0.0.1:%d", openListPort),
-		Password:  pass,
-		DataDir:   d.managedOpenListData(),
+		Installed:   err == nil,
+		Running:     d.managedOpenListRunning(),
+		Downloading: pct > 0 && pct < 100,
+		Percent:     pct,
+		URL:         fmt.Sprintf("http://127.0.0.1:%d", openListPort),
+		Password:    pass,
+		DataDir:     d.managedOpenListData(),
 	}
 }
 
@@ -245,7 +248,11 @@ func (d *Daemon) installOpenListLocked(ctx context.Context) error {
 		return fmt.Errorf("openlist release %s has no asset %s", rel.TagName, want)
 	}
 	archive := filepath.Join(dir, want)
-	if err := downloadFile(ctx, url, archive); err != nil {
+	mirror := ""
+	if cfg := d.config(); cfg != nil {
+		mirror = cfg.Update.Mirror
+	}
+	if err := downloadFileFast(ctx, url, archive, mirror); err != nil {
 		return err
 	}
 	defer os.Remove(archive)

@@ -843,7 +843,7 @@ const Map<String, String> enMessages = {
   'settings.sourceUse': 'Use',
   'settings.sourceUpnpUnsupported': 'UPnP',
   'settings.openlistManaged': 'Managed OpenList',
-  'settings.openlistManagedHint': 'Download and start OpenList in one click and add it as a media source',
+  'settings.openlistManagedHint': 'Download and start OpenList in one click and add it as a media source; configure a mirror in Settings → Update if downloads are slow',
   'settings.openlistRunning': 'Running',
   'settings.openlistInstall': 'Install & start',
   'settings.openlistStart': 'Start',
@@ -891,4 +891,5 @@ const Map<String, String> enMessages = {
   'settings.startupCreate': 'Create',
   'settings.startupRemove': 'Remove',
   'common.confirm': 'Confirm',
+  'settings.openlistDownloading': 'Downloading OpenList (multi-connection / mirror accelerated)',
 };

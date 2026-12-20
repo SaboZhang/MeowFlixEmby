@@ -179,11 +179,13 @@ func (h *handler) sourceDiscover(w http.ResponseWriter, r *http.Request) {
 
 // ManagedOpenListStatus is the UI-facing state of the managed OpenList sidecar.
 type ManagedOpenListStatus struct {
-	Installed bool   `json:"installed"`
-	Running   bool   `json:"running"`
-	URL       string `json:"url,omitempty"`
-	Password  string `json:"password,omitempty"`
-	DataDir   string `json:"data_dir,omitempty"`
+	Installed   bool   `json:"installed"`
+	Running     bool   `json:"running"`
+	Downloading bool   `json:"downloading,omitempty"`
+	Percent     int    `json:"percent,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Password    string `json:"password,omitempty"`
+	DataDir     string `json:"data_dir,omitempty"`
 }
 
 func (h *handler) openListManagedStatus(w http.ResponseWriter, r *http.Request) {
