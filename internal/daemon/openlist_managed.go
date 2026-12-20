@@ -266,21 +266,23 @@ func (d *Daemon) installOpenListLocked(ctx context.Context) error {
 		return err
 	}
 	_ = os.MkdirAll(d.managedOpenListData(), 0o755)
+	// OpenList v4 no longer auto-creates an admin user without the
+	// OPENLIST_ADMIN_PASSWORD env var on first start. Generate the password
+	// here; StartManagedOpenList passes it to the first server launch.
 	pass := randomPassword()
-	setCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	setCmd := exec.CommandContext(setCtx, bin, "--data", d.managedOpenListData(), "admin", "set", pass)
-	if out, err := setCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("openlist admin init: %v: %s", err, strings.TrimSpace(string(out)))
-	}
 	setManagedPass(pass)
+	if st := d.local.Load(); st != nil {
+		_ = st.SetSettings(map[string]string{managedOpenListPasswordSetting: pass})
+	}
 	return nil
 }
 
 func (d *Daemon) openListToken(ctx context.Context, bin string) string {
 	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(tctx, bin, "--data", d.managedOpenListData(), "admin", "token").CombinedOutput()
+	tokenCmd := exec.CommandContext(tctx, bin, "--data", d.managedOpenListData(), "admin", "token")
+	hideProcessWindow(tokenCmd)
+	out, err := tokenCmd.CombinedOutput()
 	if err != nil {
 		return ""
 	}
@@ -315,6 +317,10 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 	}
 	bin := d.managedOpenListBinary()
 	cmd := exec.Command(bin, "--data", d.managedOpenListData(), "server", "--log-std")
+	hideProcessWindow(cmd)
+	if pass := getManagedPass(); pass != "" {
+		cmd.Env = append(os.Environ(), "OPENLIST_ADMIN_PASSWORD="+pass)
+	}
 	logPath := filepath.Join(managedOpenListDir(d), "openlist.log")
 	logFile, _ := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if logFile != nil {
