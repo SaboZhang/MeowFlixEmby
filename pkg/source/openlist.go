@@ -85,14 +85,35 @@ func (o *OpenList) post(ctx context.Context, endpoint string, body any, out any)
 }
 
 func (o *OpenList) Test(ctx context.Context) error {
-	var res struct {
-		Code int `json:"code"`
+	// /api/me verifies the URL and admin token without requiring any storage
+	// to be configured yet (a fresh OpenList returns "storage not found" for
+	// /api/fs/list on "/").
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.base+"/api/me", nil)
+	if err != nil {
+		return err
 	}
-	if err := o.post(ctx, "/api/fs/list", map[string]any{"path": o.root, "password": "", "page": 1, "per_page": 1, "refresh": false}, &res); err != nil {
+	req.Header.Set("Authorization", o.token)
+	req.Header.Set("Accept", "application/json")
+	resp, err := o.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("openlist auth: HTTP %d", resp.StatusCode)
+	}
+	var res struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&res); err != nil {
 		return err
 	}
 	if res.Code != 200 {
-		return fmt.Errorf("openlist list: code %d", res.Code)
+		if res.Message != "" {
+			return fmt.Errorf("openlist auth: code %d: %s", res.Code, res.Message)
+		}
+		return fmt.Errorf("openlist auth: code %d", res.Code)
 	}
 	return nil
 }

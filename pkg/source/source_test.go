@@ -88,6 +88,8 @@ func TestWebDAVAndOpenListAndBridge(t *testing.T) {
 	var olBase string
 	ol := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/me":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "data": map[string]any{"username": "admin"}})
 		case "/api/fs/list":
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "data": map[string]any{"content": []map[string]any{{"name": "movie.mkv", "size": 10, "is_dir": false}}}})
 		case "/api/fs/get":
@@ -101,6 +103,9 @@ func TestWebDAVAndOpenListAndBridge(t *testing.T) {
 	olBase = ol.URL
 	defer ol.Close()
 	osrc := NewOpenList(Config{URL: ol.URL, Token: "t"})
+	if err := osrc.Test(context.Background()); err != nil {
+		t.Fatalf("openlist test: %v", err)
+	}
 	list, err := osrc.ReadDir(context.Background(), "/")
 	if err != nil || len(list) != 1 || list[0].Path != "/movie.mkv" {
 		t.Fatalf("openlist entries = %+v err=%v", list, err)
