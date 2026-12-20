@@ -131,6 +131,8 @@ type Daemon struct {
 	builtinSeen map[string]struct{}
 	builtinDone map[string]struct{}
 
+	managedResumeOnce sync.Once
+
 	scrapeMu      sync.Mutex
 	scrapeRunning bool
 	scrapePhase   string
@@ -855,6 +857,7 @@ func (d *Daemon) shutdown() {
 	}
 	d.stopLAN()
 	d.cancelScrape()
+	d.stopManagedOpenList(false)
 	d.closeTray()
 	d.windowJobMu.Lock()
 	if d.windowJob != nil {
@@ -1066,6 +1069,11 @@ func (d *Daemon) configureScrape(c config.ScrapeConfig) {
 	})
 	d.log.Info("local library ready", slog.String("db", db))
 	d.normalizeStoredGenres(st, c.TMDB.Language)
+	d.managedResumeOnce.Do(func() {
+		d.safeGo("managed openlist resume", func() {
+			d.resumeManagedOpenList()
+		})
+	})
 	if c.TMDB.APIKey != "" {
 		d.logoOnce.Do(func() { d.safeGo("artwork backfill", func() { d.backfillLogos(st) }) })
 	}

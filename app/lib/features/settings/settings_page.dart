@@ -14,6 +14,7 @@ import 'playback_page.dart';
 import 'scrape_page.dart';
 import 'server_page.dart';
 import 'sources_page.dart';
+import 'startup_page.dart';
 import 'settings_widgets.dart';
 import 'trakt_page.dart';
 import 'update_page.dart';
@@ -100,6 +101,13 @@ class SettingsPage extends ConsumerWidget {
       labelKey: 'settings.library',
       descriptionKey: 'settings.libraryDesc',
       builder: LibrarySettingsPage.new,
+    ),
+    SettingsCategory(
+      id: 'startup',
+      icon: Icons.power_settings_new,
+      labelKey: 'settings.startup',
+      descriptionKey: 'settings.startupDesc',
+      builder: StartupSettingsPage.new,
     ),
     SettingsCategory(
       id: 'update',

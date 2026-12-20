@@ -32,6 +32,8 @@ var (
 )
 
 const openListPort = 5244
+const managedOpenListSetting = "managed_openlist_enabled"
+const managedOpenListPasswordSetting = "managed_openlist_password"
 
 type releaseAsset struct {
 	Name               string `json:"name"`
@@ -86,11 +88,19 @@ func (d *Daemon) ManagedOpenListStatus() ui.ManagedOpenListStatus {
 	defer managedOpenListMu.Unlock()
 	bin := d.managedOpenListBinary()
 	_, err := os.Stat(bin)
+	pass := managedOpenListPass
+	if pass == "" {
+		if st := d.local.Load(); st != nil {
+			if kv, kerr := st.Settings(); kerr == nil {
+				pass = kv[managedOpenListPasswordSetting]
+			}
+		}
+	}
 	return ui.ManagedOpenListStatus{
 		Installed: err == nil,
 		Running:   d.managedOpenListRunning(),
 		URL:       fmt.Sprintf("http://127.0.0.1:%d", openListPort),
-		Password:  managedOpenListPass,
+		Password:  pass,
 		DataDir:   d.managedOpenListData(),
 	}
 }
@@ -280,6 +290,13 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 			Password: managedOpenListPass, DataDir: d.managedOpenListData(),
 		}, nil
 	}
+	if managedOpenListPass == "" {
+		if st := d.local.Load(); st != nil {
+			if kv, kerr := st.Settings(); kerr == nil {
+				managedOpenListPass = kv[managedOpenListPasswordSetting]
+			}
+		}
+	}
 	if err := d.installOpenListLocked(ctx); err != nil {
 		return ui.ManagedOpenListStatus{}, err
 	}
@@ -347,6 +364,12 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 			ConfigJSON: string(cfgJSON), SecretJSON: secret, Enabled: true,
 		})
 	}
+	if st := d.local.Load(); st != nil {
+		_ = st.SetSettings(map[string]string{
+			managedOpenListSetting:         "1",
+			managedOpenListPasswordSetting: managedOpenListPass,
+		})
+	}
 	return ui.ManagedOpenListStatus{
 		Installed: true, Running: true,
 		URL:      fmt.Sprintf("http://127.0.0.1:%d", openListPort),
@@ -354,11 +377,43 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 	}, nil
 }
 
-// StopManagedOpenList stops the sidecar process.
+// StopManagedOpenList stops the sidecar process and remembers that the user
+// turned it off (so it is not resumed on the next daemon start).
 func (d *Daemon) StopManagedOpenList() {
+	d.stopManagedOpenList(true)
+}
+
+func (d *Daemon) stopManagedOpenList(markDisabled bool) {
 	managedOpenListMu.Lock()
 	defer managedOpenListMu.Unlock()
 	if managedOpenListCmd != nil && managedOpenListCmd.Process != nil {
 		_ = managedOpenListCmd.Process.Kill()
+		managedOpenListCmd = nil
+	}
+	if markDisabled {
+		if st := d.local.Load(); st != nil {
+			_ = st.SetSettings(map[string]string{managedOpenListSetting: "0"})
+		}
+	}
+}
+
+// resumeManagedOpenList starts the managed OpenList on daemon startup when it
+// was left enabled. It therefore follows the daemon's own startup mode
+// (Windows service / autostart / manual launch).
+func (d *Daemon) resumeManagedOpenList() {
+	st := d.local.Load()
+	if st == nil {
+		return
+	}
+	settings, err := st.Settings()
+	if err != nil || settings[managedOpenListSetting] != "1" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if _, err := d.StartManagedOpenList(ctx); err != nil {
+		if d.log != nil {
+			d.log.Warn("managed OpenList resume failed", "err", err.Error())
+		}
 	}
 }
