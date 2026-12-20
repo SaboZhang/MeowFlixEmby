@@ -43,7 +43,7 @@ class SubtitleStyle {
     this.outline = 3.0,
     this.color = '#FFFFFFFF',
     this.position = 'bottom',
-    this.assOriginal = false,
+    this.assOriginal = true,
   });
 
   final double fontSize;
@@ -65,7 +65,7 @@ class SubtitleStyle {
         outline: (json['outline'] as num?)?.toDouble() ?? 3.0,
         color: json['color'] as String? ?? '#FFFFFFFF',
         position: json['position'] as String? ?? 'bottom',
-        assOriginal: json['ass_original'] as bool? ?? false,
+        assOriginal: json['ass_original'] as bool? ?? true,
       );
 }
 
@@ -193,8 +193,10 @@ class MediaKitPlayerEngine implements PlayerEngine {
     await native.setProperty('sub-border-size', '3');
     await native.setProperty('sub-font-size', '55');
     await native.setProperty('sub-margin-y', '34');
-    await native.setProperty('sub-ass-style-overrides', 'BorderStyle=1');
-    await native.setProperty('sub-ass-override', 'force');
+    // Match external mpv defaults: keep ASS/SSA styles intact (effects,
+    // positioning, fonts); plain SRT uses the options above.
+    await native.setProperty('sub-ass-style-overrides', '');
+    await native.setProperty('sub-ass-override', 'scale');
   }
 
   @override
