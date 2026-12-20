@@ -17,6 +17,7 @@ import (
 
 // Managed OpenList download progress (0-100), shown in the settings page.
 var openListDownloadPercent atomic.Int32
+var openListDownloadActive atomic.Bool
 
 var openListMirrors = []string{
 	"https://gh-proxy.com/",
@@ -77,7 +78,7 @@ func pickDownloadURL(ctx context.Context, raw, configuredMirror string) string {
 			}
 			req.Header.Set("Range", "bytes=0-65535")
 			req.Header.Set("User-Agent", "MeowFlix")
-			resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+			resp, err := openListClient(5 * time.Second).Do(req)
 			if err != nil {
 				ch <- result{url: u}
 				return
@@ -111,7 +112,7 @@ func probeTotalSize(ctx context.Context, u string) (int64, bool, error) {
 	}
 	req.Header.Set("Range", "bytes=0-0")
 	req.Header.Set("User-Agent", "MeowFlix")
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := openListClient(15 * time.Second).Do(req)
 	if err != nil {
 		return 0, false, err
 	}
@@ -182,7 +183,7 @@ func downloadParallel(ctx context.Context, u string, dest string, total int64) e
 					}
 					req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", p.start, p.end))
 					req.Header.Set("User-Agent", "MeowFlix")
-					resp, err := (&http.Client{Timeout: 90 * time.Second}).Do(req)
+					resp, err := openListClient(90 * time.Second).Do(req)
 					if err != nil {
 						lastErr = err
 						continue
@@ -266,7 +267,7 @@ func downloadSingle(ctx context.Context, u, dest string) error {
 		return err
 	}
 	req.Header.Set("User-Agent", "MeowFlix")
-	resp, err := (&http.Client{Timeout: 10 * time.Minute}).Do(req)
+	resp, err := openListClient(10 * time.Minute).Do(req)
 	if err != nil {
 		return err
 	}
@@ -311,7 +312,11 @@ func downloadSingle(ctx context.Context, u, dest string) error {
 // and single-stream fallback.
 func downloadFileFast(ctx context.Context, rawURL, dest, configuredMirror string) error {
 	openListDownloadPercent.Store(0)
-	defer openListDownloadPercent.Store(0)
+	openListDownloadActive.Store(true)
+	defer func() {
+		openListDownloadPercent.Store(0)
+		openListDownloadActive.Store(false)
+	}()
 	tried := map[string]bool{}
 	var lastErr error
 	for attempts := 0; attempts < 3; attempts++ {

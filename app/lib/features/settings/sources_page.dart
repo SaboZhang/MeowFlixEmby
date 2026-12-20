@@ -370,6 +370,20 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
                     ],
                   ),
                 ),
+                if (_openList?['downloading'] == true)
+                  SettingsRow(
+                    label: i18n.t('settings.openlistDownloading'),
+                    helper: '${_openList?['percent'] ?? 0}%',
+                    child: SizedBox(
+                      width: SettingsMetrics.controlWidth,
+                      child: LinearProgressIndicator(
+                        value: ((_openList?['percent'] as num?)?.toDouble() ?? 0) /
+                            100,
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
                 if (rows.isEmpty)
                   SettingsRow(
                     label: i18n.t('settings.sourceEmpty'),

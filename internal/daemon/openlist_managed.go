@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/EasyTidy/MeowFlix/internal/ui"
@@ -26,10 +27,24 @@ import (
 )
 
 var (
-	managedOpenListMu   sync.Mutex
-	managedOpenListCmd  *exec.Cmd
-	managedOpenListPass string
+	managedOpenListMu    sync.Mutex
+	managedOpenListCmd   *exec.Cmd
+	managedOpenListPass  string
+	managedPassMu        sync.RWMutex
+	managedRunningAtomic atomic.Bool
 )
+
+func getManagedPass() string {
+	managedPassMu.RLock()
+	defer managedPassMu.RUnlock()
+	return managedOpenListPass
+}
+
+func setManagedPass(v string) {
+	managedPassMu.Lock()
+	managedOpenListPass = v
+	managedPassMu.Unlock()
+}
 
 const openListPort = 5244
 const managedOpenListSetting = "managed_openlist_enabled"
@@ -84,11 +99,9 @@ func (d *Daemon) managedOpenListRunning() bool {
 
 // ManagedOpenListStatus reports the managed OpenList sidecar state.
 func (d *Daemon) ManagedOpenListStatus() ui.ManagedOpenListStatus {
-	managedOpenListMu.Lock()
-	defer managedOpenListMu.Unlock()
 	bin := d.managedOpenListBinary()
 	_, err := os.Stat(bin)
-	pass := managedOpenListPass
+	pass := getManagedPass()
 	if pass == "" {
 		if st := d.local.Load(); st != nil {
 			if kv, kerr := st.Settings(); kerr == nil {
@@ -96,12 +109,11 @@ func (d *Daemon) ManagedOpenListStatus() ui.ManagedOpenListStatus {
 			}
 		}
 	}
-	pct := int(openListDownloadPercent.Load())
 	return ui.ManagedOpenListStatus{
 		Installed:   err == nil,
-		Running:     d.managedOpenListRunning(),
-		Downloading: pct > 0 && pct < 100,
-		Percent:     pct,
+		Running:     managedRunningAtomic.Load(),
+		Downloading: openListDownloadActive.Load(),
+		Percent:     int(openListDownloadPercent.Load()),
 		URL:         fmt.Sprintf("http://127.0.0.1:%d", openListPort),
 		Password:    pass,
 		DataDir:     d.managedOpenListData(),
@@ -224,7 +236,7 @@ func (d *Daemon) installOpenListLocked(ctx context.Context) error {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "MeowFlix")
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := openListClient(30 * time.Second).Do(req)
 	if err != nil {
 		return err
 	}
@@ -267,7 +279,7 @@ func (d *Daemon) installOpenListLocked(ctx context.Context) error {
 	if out, err := setCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("openlist admin init: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	managedOpenListPass = pass
+	setManagedPass(pass)
 	return nil
 }
 
@@ -294,13 +306,13 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 		return ui.ManagedOpenListStatus{
 			Installed: true, Running: true,
 			URL:      fmt.Sprintf("http://127.0.0.1:%d", openListPort),
-			Password: managedOpenListPass, DataDir: d.managedOpenListData(),
+			Password: getManagedPass(), DataDir: d.managedOpenListData(),
 		}, nil
 	}
-	if managedOpenListPass == "" {
+	if getManagedPass() == "" {
 		if st := d.local.Load(); st != nil {
-			if kv, kerr := st.Settings(); kerr == nil {
-				managedOpenListPass = kv[managedOpenListPasswordSetting]
+			if kv, kerr := st.Settings(); kerr == nil && kv[managedOpenListPasswordSetting] != "" {
+				setManagedPass(kv[managedOpenListPasswordSetting])
 			}
 		}
 	}
@@ -322,6 +334,7 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 		return ui.ManagedOpenListStatus{}, err
 	}
 	managedOpenListCmd = cmd
+	managedRunningAtomic.Store(true)
 	go func() {
 		_ = cmd.Wait()
 		if logFile != nil {
@@ -331,13 +344,14 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 		if managedOpenListCmd == cmd {
 			managedOpenListCmd = nil
 		}
+		managedRunningAtomic.Store(false)
 		managedOpenListMu.Unlock()
 	}()
 	deadline := time.Now().Add(15 * time.Second)
 	ready := false
 	for time.Now().Before(deadline) {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/ping", openListPort), nil)
-		if resp, err := (&http.Client{Timeout: time.Second}).Do(req); err == nil {
+		if resp, err := openListClient(time.Second).Do(req); err == nil {
 			resp.Body.Close()
 			if resp.StatusCode < 500 {
 				ready = true
@@ -374,13 +388,13 @@ func (d *Daemon) StartManagedOpenList(ctx context.Context) (ui.ManagedOpenListSt
 	if st := d.local.Load(); st != nil {
 		_ = st.SetSettings(map[string]string{
 			managedOpenListSetting:         "1",
-			managedOpenListPasswordSetting: managedOpenListPass,
+			managedOpenListPasswordSetting: getManagedPass(),
 		})
 	}
 	return ui.ManagedOpenListStatus{
 		Installed: true, Running: true,
 		URL:      fmt.Sprintf("http://127.0.0.1:%d", openListPort),
-		Password: managedOpenListPass, DataDir: d.managedOpenListData(),
+		Password: getManagedPass(), DataDir: d.managedOpenListData(),
 	}, nil
 }
 
@@ -396,6 +410,7 @@ func (d *Daemon) stopManagedOpenList(markDisabled bool) {
 	if managedOpenListCmd != nil && managedOpenListCmd.Process != nil {
 		_ = managedOpenListCmd.Process.Kill()
 		managedOpenListCmd = nil
+		managedRunningAtomic.Store(false)
 	}
 	if markDisabled {
 		if st := d.local.Load(); st != nil {
