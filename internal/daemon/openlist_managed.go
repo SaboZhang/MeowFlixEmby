@@ -230,34 +230,28 @@ func (d *Daemon) installOpenListLocked(ctx context.Context) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/OpenListTeam/OpenList/releases/latest", nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "MeowFlix")
-	resp, err := openListClient(30 * time.Second).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("openlist release HTTP %d", resp.StatusCode)
-	}
-	var rel releaseInfo
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
-		return err
-	}
 	want := openListAssetName(runtime.GOOS, runtime.GOARCH)
-	var url string
-	for _, a := range rel.Assets {
-		if strings.EqualFold(a.Name, want) {
-			url = a.BrowserDownloadURL
-			break
+	// Fallback pinned release: the unauthenticated GitHub API is rate-limited
+	// (HTTP 403) on shared proxies, so the installer still works without it.
+	const fallbackTag = "v4.2.10"
+	url := fmt.Sprintf("https://github.com/OpenListTeam/OpenList/releases/download/%s/%s", fallbackTag, want)
+	if req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/OpenListTeam/OpenList/releases/latest", nil); rerr == nil {
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", "MeowFlix")
+		if resp, derr := openListClient(30 * time.Second).Do(req); derr == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				var rel releaseInfo
+				if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel) == nil {
+					for _, a := range rel.Assets {
+						if strings.EqualFold(a.Name, want) {
+							url = a.BrowserDownloadURL
+							break
+						}
+					}
+				}
+			}
 		}
-	}
-	if url == "" {
-		return fmt.Errorf("openlist release %s has no asset %s", rel.TagName, want)
 	}
 	archive := filepath.Join(dir, want)
 	mirror := ""
