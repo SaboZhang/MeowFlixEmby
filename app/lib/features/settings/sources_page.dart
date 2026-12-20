@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,7 +66,10 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
       ref.invalidate(mediaSourcesProvider);
       final url = json['url'] as String? ?? '';
       final pwd = json['password'] as String? ?? '';
-      _say('${i18n.t('settings.openlistStarted')}: $url · admin / $pwd');
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _OpenListSetupDialog(url: url, password: pwd),
+      );
     } on Object catch (error) {
       if (mounted) setState(() => _openListBusy = false);
       _say('${i18n.t('settings.openlistStartFailed')}: $error');
@@ -346,6 +351,21 @@ class _SourcesState extends ConsumerState<SourcesSettingsPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (_openList?['running'] == true) ...[
+                        LumenButton(
+                          label: i18n.t('settings.openlistManage'),
+                          variant: LumenButtonVariant.secondary,
+                          size: LumenButtonSize.compact,
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => _OpenListSetupDialog(
+                              url: _openList?['url'] as String? ?? '',
+                              password: _openList?['password'] as String? ?? '',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: LumenSpace.xs),
+                      ],
                       if (_openList?['running'] == true)
                         LumenButton(
                           label: i18n.t('settings.openlistStop'),
@@ -989,6 +1009,41 @@ class _SourceBrowserDialogState extends ConsumerState<_SourceBrowserDialog> {
     }
   }
 
+  static bool _isOpenListStorageError(String error) {
+    final lower = error.toLowerCase();
+    return lower.contains('storage not found') ||
+        lower.contains('please add a storage') ||
+        lower.contains('failed get storage');
+  }
+
+  String _friendlyError(I18n i18n, String error) {
+    if (_isOpenListStorageError(error)) {
+      return i18n.t('settings.openlistNoStorage');
+    }
+    return error;
+  }
+
+  Future<void> _openAdmin(I18n i18n) async {
+    final raw = widget.source.url.trim();
+    if (raw.isEmpty) return;
+    try {
+      final ok = await launchUrl(
+        Uri.parse(raw),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${i18n.t('settings.openlistOpenAdminFailed')}: $raw')),
+        );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${i18n.t('settings.openlistOpenAdminFailed')}: $raw')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final i18n = ref.watch(i18nProvider);
@@ -1031,9 +1086,31 @@ class _SourceBrowserDialogState extends ConsumerState<_SourceBrowserDialog> {
             Expanded(
               child: _error != null
                   ? Center(
-                      child: Text(
-                        _error!,
-                        style: LumenType.caption.copyWith(color: p.danger),
+                      child: Padding(
+                        padding: const EdgeInsets.all(LumenSpace.md),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _friendlyError(i18n, _error!),
+                              textAlign: TextAlign.center,
+                              style: LumenType.caption.copyWith(
+                                color: _isOpenListStorageError(_error!)
+                                    ? p.textSecondary
+                                    : p.danger,
+                              ),
+                            ),
+                            if (_isOpenListStorageError(_error!)) ...[
+                              const SizedBox(height: LumenSpace.md),
+                              LumenButton(
+                                icon: Icons.open_in_new,
+                                label: i18n.t('settings.openlistOpenAdmin'),
+                                size: LumenButtonSize.medium,
+                                onPressed: () => _openAdmin(i18n),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     )
                   : _entries.isEmpty
@@ -1241,6 +1318,109 @@ class _DiscoverDialogState extends ConsumerState<_DiscoverDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(i18n.t('common.cancel')),
         ),
+      ],
+    );
+  }
+}
+
+
+/// Guided first-run dialog for the managed OpenList sidecar: shows the admin
+/// URL/password, opens the web console, and explains the one-time cloud-drive
+/// setup before returning to MeowFlix.
+class _OpenListSetupDialog extends StatelessWidget {
+  const _OpenListSetupDialog({required this.url, required this.password});
+
+  final String url;
+  final String password;
+
+  Future<void> _copy(BuildContext context, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('已复制')),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    try {
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } on Object {
+      // ignore launch failure; the URL is shown for manual copy anyway.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i18n = ProviderScope.containerOf(context)
+        .read(i18nProvider);
+    final p = LumenPalette.of(context);
+    return AlertDialog(
+      backgroundColor: p.overlay,
+      title: Text(i18n.t('settings.openlistReadyTitle')),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(i18n.t('settings.openlistReadySteps')),
+            const SizedBox(height: LumenSpace.md),
+            _kv(context, i18n.t('settings.openlistAdminURL'), url, copy: true),
+            const SizedBox(height: LumenSpace.xs),
+            _kv(context, i18n.t('settings.openlistAdminUser'), 'admin'),
+            const SizedBox(height: LumenSpace.xs),
+            _kv(
+              context,
+              i18n.t('settings.openlistAdminPassword'),
+              password,
+              copy: password.isNotEmpty,
+            ),
+            const SizedBox(height: LumenSpace.md),
+            Text(
+              i18n.t('settings.openlistReadyAfter'),
+              style: SettingsText.secondary(context),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(i18n.t('common.cancel')),
+        ),
+        LumenButton(
+          icon: Icons.open_in_new,
+          label: i18n.t('settings.openlistOpenAdmin'),
+          size: LumenButtonSize.medium,
+          onPressed: () => _open(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _kv(
+    BuildContext context,
+    String label,
+    String value, {
+    bool copy = false,
+  }) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 90,
+          child: Text(label, style: SettingsText.secondary(context)),
+        ),
+        Expanded(
+          child: SelectableText(
+            value,
+            style: SettingsText.body(context),
+          ),
+        ),
+        if (copy)
+          IconButton(
+            icon: const Icon(Icons.copy, size: 16),
+            onPressed: () => _copy(context, value),
+          ),
       ],
     );
   }
