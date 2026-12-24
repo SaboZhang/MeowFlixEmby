@@ -13,12 +13,13 @@ type playerDetectEnv struct {
 	getenv   func(string) string
 	lookPath func(string) (string, error)
 	stat     func(string) (os.FileInfo, error)
+	extra    func() map[string][]string
 }
 
 func realPlayerDetectEnv() playerDetectEnv {
 	return playerDetectEnv{
 		goos: runtime.GOOS, getenv: os.Getenv, lookPath: exec.LookPath,
-		stat: os.Stat,
+		stat: os.Stat, extra: platformPlayerCandidates,
 	}
 }
 
@@ -94,6 +95,17 @@ func detectPlayerPaths(env playerDetectEnv) map[string]string {
 			if p, err := env.lookPath(cand); err == nil && fileExists(env, p) {
 				out[name] = p
 				break
+			}
+		}
+	}
+
+	if env.extra != nil && env.goos == "windows" {
+		for name, cands := range env.extra() {
+			if out[name] != "" {
+				continue
+			}
+			if p := firstExisting(env, cands); p != "" {
+				out[name] = p
 			}
 		}
 	}
